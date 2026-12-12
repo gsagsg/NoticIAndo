@@ -1,0 +1,45 @@
+name: Actualizar noticias
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # cada hora, en el minuto 17
+  workflow_dispatch:        # botón para lanzarlo a mano
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install google-genai feedparser
+      - name: Generar noticias
+        run: python generar.py
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TZ: Europe/Madrid
+      - name: Preparar la web
+        run: |
+          test -f noticias.json    # si la IA falla, se conserva la publicación anterior
+          mkdir _site
+          cp index.html noticias.json _site/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: despliegue
+        uses: actions/deploy-pages@v5
