@@ -1,0 +1,63 @@
+name: Actualizar noticias
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # cada hora, en el minuto 17
+  workflow_dispatch:        # botón para lanzarlo a mano
+  push:
+    branches: [main]
+
+permissions:
+  contents: write   # para guardar el archivo en la rama «datos»
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install google-genai feedparser
+      - name: Recuperar el archivo de noticias anterior
+        run: |
+          git fetch --depth=1 origin datos:refs/remotes/origin/datos || echo "Aún no existe la rama datos (primera ejecución)"
+          if git rev-parse --verify -q refs/remotes/origin/datos >/dev/null; then git checkout origin/datos -- archivo; fi
+      - name: Generar noticias
+        run: python generar.py
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TZ: Europe/Madrid
+      - name: Preparar la web
+        run: |
+          test -f noticias.json    # si la IA falla, se conserva la publicación anterior
+          mkdir _site
+          cp index.html privacidad.html ads.txt robots.txt sitemap.xml noticias.json _site/
+          if [ -d archivo ]; then cp -r archivo _site/; fi
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: despliegue
+        uses: actions/deploy-pages@v5
+      - name: Guardar el archivo en la rama datos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          d=$(mktemp -d)
+          cp -r archivo "$d/"
+          cd "$d"
+          git init -q -b datos
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add archivo
+          git commit -q -m "Archivo de noticias $(date -u +'%Y-%m-%d %H:%M') UTC"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" datos
