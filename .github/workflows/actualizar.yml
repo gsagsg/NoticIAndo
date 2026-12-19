@@ -41,7 +41,7 @@ jobs:
         run: |
           test -f noticias.json    # si la IA falla, se conserva la publicación anterior
           mkdir _site
-          cp index.html noticias.json _site/
+          cp index.html privacidad.html ads.txt robots.txt sitemap.xml noticias.json _site/
           if [ -d archivo ]; then cp -r archivo _site/; fi
       - uses: actions/upload-pages-artifact@v4
         with:
